@@ -102,6 +102,12 @@ function validate(draw) {
   if (!ok) throw new Error(`이상한 데이터: ${JSON.stringify(draw)}`);
 }
 
+/** 등수별 당첨 정보가 다 나왔는지 (5등 당첨자는 매주 수백만 명이라 0이면 아직 발표 전) */
+function prizesReady(draw) {
+  const p5 = draw.prizes.find((p) => p.rank === 5);
+  return Boolean(p5 && p5.winners > 0 && p5.amount > 0);
+}
+
 async function readExisting() {
   if (FULL) return [];
   try {
@@ -153,6 +159,17 @@ async function main() {
     if (draws[i].round !== i + 1) throw new Error(`${i + 1}회가 빠져 있어요. 파일을 저장하지 않습니다.`);
   }
   if (draws[draws.length - 1].round !== latest) throw new Error('최신 회차까지 받지 못했어요.');
+
+  // 추첨 직후에는 번호만 나오고 등수별 당첨자 수가 아직 0일 수 있다.
+  // 그대로 올리면 같은 회차를 다시 받지 않는 앱이 "당첨자 0명"을 계속 보여 주므로, 다 나올 때까지 그 회차는 저장하지 않는다.
+  while (draws.length > have && !prizesReady(draws[draws.length - 1])) {
+    console.log(`${draws[draws.length - 1].round}회는 등수별 당첨 정보가 아직 없어요. 다음 실행 때 다시 받아요.`);
+    draws.pop();
+  }
+  if (draws.length <= have) {
+    console.log('저장할 새 회차가 없어요. 파일을 그대로 둡니다.');
+    return;
+  }
 
   const last = draws[draws.length - 1];
   await mkdir(dirname(DRAWS_PATH), { recursive: true });
